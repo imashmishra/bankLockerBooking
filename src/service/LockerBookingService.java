@@ -35,7 +35,7 @@ public class LockerBookingService {
         double totalPrice = 0;
 
         try {
-            // 1. Acquire Locks
+            // 1. Acquire Locks (Crucial to prevent race conditions during search)
             for (LockerType type : sortedTypes) {
                 String lockKey = "LOCK_TYPE_" + type.name();
                 if (lockProvider.tryLock(lockKey, userId, LOCK_TTL)) {
@@ -45,16 +45,27 @@ public class LockerBookingService {
                 }
             }
 
-            // 2. Search and Verify Availability
+            // 2. Search & Partial Fulfillment (Combined Step)
             for (Map.Entry<LockerType, Integer> entry : lockersMap.entrySet()) {
+                // We ask the repo for UP TO the requested amount
                 List<Locker> available = lockerRepository.findAvailable(entry.getKey(), entry.getValue());
+
                 if (available.size() < entry.getValue()) {
-                    throw new RuntimeException("Insufficient inventory for: " + entry.getKey());
+                    System.out.println("Few lockers are unavailable, moving ahead with the available ones");
                 }
-                selectedLockers.addAll(available);
+
+                // If we find any (even if fewer than requested), we take them
+                if (!available.isEmpty()) {
+                    selectedLockers.addAll(available);
+                }
             }
 
-            // 3. Reserve Lockers
+            // 3. Validation: Did we get anything at all?
+            if (selectedLockers.isEmpty()) {
+                throw new RuntimeException("Zero lockers available for any requested types.");
+            }
+
+            // 4. Reserve and Calculate Price
             for (Locker locker : selectedLockers) {
                 locker.setLocked(true);
                 locker.setOwnerId(userId);
@@ -72,7 +83,7 @@ public class LockerBookingService {
             return booking;
 
         } finally {
-            // 4. Release Concurrency Locks
+            // 5. Release Concurrency Locks
             for (String lockKey : successfullyAcquiredLocks) {
                 lockProvider.unlock(lockKey);
             }

@@ -48,4 +48,13 @@ public class LockerRepository {
                 .limit(count)
                 .collect(Collectors.toList());
     }
+
+    public Locker getLockerById(String id) {
+        if (smallLocker.containsKey(id)) return smallLocker.get(id);
+        if (mediumLocker.containsKey(id)) return mediumLocker.get(id);
+        if (largeLocker.containsKey(id)) return largeLocker.get(id);
+
+        return null; // Or throw a LockerNotFoundException
+    }
+
 }

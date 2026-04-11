@@ -2,6 +2,7 @@ import models.*;
 import models.enums.*;
 import models.locker.*;
 import repository.*;
+import service.LockerAccessService;
 import service.LockerBookingService;
 import strategy.locking.*;
 
@@ -13,6 +14,7 @@ public class Main {
         LockerRepository lockerRepository = new LockerRepository();
         BookingRepository bookingRepository = new BookingRepository();
         LockProvider lockProvider = new InMemoryLockProvider();
+        LockerAccessService accessService = new LockerAccessService(lockerRepository);
 
         LockerBookingService bookingService = new LockerBookingService(
                 lockProvider, bookingRepository, lockerRepository
@@ -62,5 +64,35 @@ public class Main {
         } catch (Exception e) {
             System.out.println("Caught Expected Error: " + e.getMessage());
         }
+
+        // Scenario 4: Physical Access Control (Using Medium Locker M1)
+        System.out.println("\n--- Scenario 4: Physical Access Control ---");
+        try {
+            // 1. Setup: User Alpha books M1 (Medium)
+            Map<LockerType, Integer> req4 = new HashMap<>();
+            req4.put(LockerType.MEDIUM, 1);
+
+            Booking b4 = bookingService.createBooking("User_Alpha", req4);
+            bookingService.confirmBooking(b4.getBookingId(), PaymentType.UPI);
+
+            // This will grab M1 because it's the only Medium seeded in your data
+            String assignedLockerId = b4.getLockerIds().get(0);
+            System.out.println("User_Alpha successfully booked: " + assignedLockerId);
+
+            // 2. Authorized Unlock
+            System.out.println("Attempting authorized unlock...");
+            accessService.unlock("User_Alpha", assignedLockerId);
+            // Add logic check: isLocked should now be false
+
+            // 3. Unauthorized Attempt
+            System.out.print("User_Beta attempting to open Alpha's locker: ");
+            accessService.unlock("User_Beta", assignedLockerId);
+
+        } catch (SecurityException e) {
+            System.out.println("Blocked as expected: " + e.getMessage());
+        } catch (Exception e) {
+            System.out.println("Error: " + e.getMessage());
+        }
+
     }
 }
